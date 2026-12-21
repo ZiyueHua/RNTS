@@ -734,8 +734,8 @@ from app.reports import build_monthly_report, build_authors_report, build_html_r
 async def api_report_monthly(format: str = "md", db: Session = Depends(get_db)):
     """近一月更新报告。
 
-    包含 date_added 在最近 30 天内的所有命中文献，
-    按日期降序排列（最新在前），不分组。
+    包含 date_added 在最近 30 天内的所有命中文献，按命中关键词分组
+    （组内按日期降序；仅高亮作者匹配、未命中关键词的论文单独列出）。
     format=html 时返回可直接在浏览器/手机端预览的 HTML；
     默认返回 Markdown 下载。
     """

@@ -70,7 +70,10 @@ def build_monthly_report(db) -> str:
     """近一月更新报告。
 
     取 date_added 在最近 30 天内的【全部原始词条】，用当前配置实时筛选命中项，
-    按日期降序排列（最新在前），不分组。加/删关键词后次日报告即 retroactive 正确。
+    按命中关键词分组（顺序同配置中的关键词顺序，组内按日期降序）。
+    同一篇论文可命中多个关键词，会分别列在各关键词区块下；
+    仅命中高亮作者、未命中任何关键词的论文单独归入「仅高亮作者匹配」区块。
+    加/删关键词后次日报告即 retroactive 正确。
     """
     now = datetime.now(timezone.utc)
     cutoff = (now - timedelta(days=30)).isoformat()
@@ -84,31 +87,58 @@ def build_monthly_report(db) -> str:
     date_from = cutoff[:10]
     date_to = now.strftime("%Y-%m-%d")
 
+    # 按关键词归组（顺序同配置；无命中的关键词不列出）
+    kw_groups = []
+    for kw in config.keywords:
+        kw_clean = kw.strip()
+        if not kw_clean:
+            continue
+        hit = [p for p in papers if kw_clean in p.get("matched_keywords", [])]
+        if hit:
+            kw_groups.append((kw_clean, hit))
+
+    # 仅高亮作者匹配（未命中任何关键词）
+    author_only = [p for p in papers if not p.get("matched_keywords")]
+
     md = ["# 量子物理学术新闻 — 近一月更新\n"]
     md.append(f"> **生成时间**: {now.strftime('%Y-%m-%d %H:%M')}  ")
     md.append(f"> **时间范围**: {date_from} ~ {date_to}  ")
     md.append(f"> **命中论文数（当前配置）**: {len(papers)} 篇  ")
     md.append(f"> **原始词条数（同窗口）**: {len(classified)} 篇  ")
+    md.append(f"> **命中关键词**: {len(kw_groups)} 个  ")
     md.append("\n---\n\n")
 
     if not papers:
         md.append("*该时间段内暂无命中论文*\n")
     else:
-        # 按日期分天列出
-        current_date = ""
-        for p in papers:
-            pdate = p.get("date_added", "")[:10] if p.get("date_added") else "未知日期"
-            if pdate != current_date:
-                if current_date:
-                    md.append("\n---\n")
-                md.append(f"## {pdate}\n")
-                current_date = pdate
+        # 按关键词分组列出，组内按日期降序
+        for kw, hit in kw_groups:
+            md.append(f"## {kw} ({len(hit)} 篇)\n")
+            for i, p in enumerate(hit, 1):
+                md.append(_fmt_paper_compact(p, source_names, index=i))
+                md.append("")
+            md.append("\n---\n")
 
-            md.append(_fmt_paper_compact(p, source_names))
-            md.append("")
+        if author_only:
+            md.append(f"## 👤 仅高亮作者匹配（未命中关键词） ({len(author_only)} 篇)\n")
+            for i, p in enumerate(author_only, 1):
+                md.append(_fmt_paper_compact(p, source_names, index=i))
+                md.append("")
+            md.append("\n---\n")
 
     # 汇总统计
-    md.append("\n---\n\n## 📊 汇总统计\n\n")
+    md.append("\n## 📊 汇总统计\n\n")
+    md.append("| 关键词 | 论文数 |\n|--------|--------|")
+    for kw, hit in kw_groups:
+        md.append(f"| {kw} | {len(hit)} |")
+    if author_only:
+        md.append(f"| 👤 仅高亮作者匹配（未命中关键词） | {len(author_only)} |")
+    md.append(f"| **合计（去重）** | **{len(papers)}** |")
+    md.append("")
+    md.append("*注：同一篇论文可命中多个关键词，会分别列在各关键词区块下；上表合计为去重后的命中论文数。*")
+    md.append("")
+
+    md.append("### 来源分布\n")
     md.append("| 来源 | 论文数 |\n|------|--------|")
     source_count = {}
     for p in papers:
