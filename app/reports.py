@@ -116,7 +116,6 @@ def build_monthly_report(db) -> str:
         source_count[src] = source_count.get(src, 0) + 1
     for src, cnt in sorted(source_count.items(), key=lambda x: -x[1]):
         md.append(f"| {source_names.get(src, src)} | {cnt} |")
-    md.append("")
     md.append(f"| **合计** | **{len(papers)}** |")
     md.append("")
 
@@ -248,8 +247,8 @@ def generate_report_artifacts(db=None) -> dict:
             f.write(authors)
 
         # 同步生成 HTML 版本（零依赖），便于手机端直接预览
-        monthly_html = build_html_report(monthly, "量子物理学术新闻 — 近一月更新")
-        authors_html = build_html_report(authors, "量子物理学术新闻 — 近一年作者精选")
+        monthly_html = build_html_report(monthly, "量子物理学术新闻 — 近一月更新", source=MONTHLY_FILENAME)
+        authors_html = build_html_report(authors, "量子物理学术新闻 — 近一年作者精选", source=AUTHORS_FILENAME)
         with open(monthly_html_path, "w", encoding="utf-8") as f:
             f.write(monthly_html)
         with open(authors_html_path, "w", encoding="utf-8") as f:
@@ -312,39 +311,155 @@ def generate_report_artifacts(db=None) -> dict:
 # 仅用于生成可在手机端直接预览的 .html 产物；.md 仍保留供桌面端下载。
 # ---------------------------------------------------------------------------
 _CSS = """
-:root { color-scheme: light; }
-* { box-sizing: border-box; }
-body { width: min(92vw, 1600px); margin: 0 auto; padding: 24px 18px 60px;
-       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-         Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB",
-         "Microsoft YaHei", sans-serif;
-       line-height: 1.7; color: #1f2933; background: #ffffff; }
-h1 { font-family: inherit; font-size: 1.6rem; font-weight: 700;
-     letter-spacing: .01em; border-bottom: 2px solid #2563eb; padding-bottom: .4em; }
-h2 { font-family: inherit; font-size: 1.25rem; font-weight: 600; margin-top: 2em; color: #0f172a; }
-h3 { font-family: inherit; font-size: 1.05rem; font-weight: 600; margin-top: 1.4em; color: #0f172a; }
-blockquote { margin: .6em 0; padding: .4em .9em; background: #f1f5f9;
-             border-left: 4px solid #2563eb; color: #475569; border-radius: 4px; }
-table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .92rem; }
-th, td { border: 1px solid #d8dee9; padding: 6px 10px; text-align: left; }
-th { background: #f8fafc; }
-tr:nth-child(even) td { background: #fbfcfe; }
-a { color: #2563eb; text-decoration: none; word-break: break-all; }
-a:hover { text-decoration: underline; }
-code { background: #eef2f7; padding: .1em .4em; border-radius: 4px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: .88em; }
-hr { border: none; border-top: 1px solid #e2e8f0; margin: 1.6em 0; }
-ul, ol { padding-left: 1.4em; }
-.meta { color: #64748b; font-size: .9rem; background: #f8fafc;
-        padding: 10px 14px; border-radius: 8px; margin-bottom: 1.2em; }
-.meta p { margin: .2em 0; }
-.foot { margin-top: 2em; color: #94a3b8; font-size: .82rem; text-align: center; }
+:root{
+  --bg:#f4f6fb; --panel:#fff; --ink:#16203a; --ink2:#42506c; --ink3:#7b88a3;
+  --line:#e3e9f4; --line2:#dbe3f0; --accent:#3b5bdb; --accent-bg:#eaf2ff;
+  --code:#f4f6fb; --code-ink:#a3276b;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.85;
+     font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",
+     -apple-system,"Segoe UI",Roboto,sans-serif;word-wrap:break-word}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.layout{display:grid;grid-template-columns:288px minmax(0,1fr);max-width:1640px;
+        margin:0 auto;align-items:start}
+
+/* ── 侧边目录（桌面常开；窄屏折成可展开的 details）────────────── */
+aside{position:sticky;top:0;align-self:start;max-height:100vh;overflow-y:auto;
+      background:linear-gradient(180deg,#0f1a33,#18264c);color:#cbd6ee;padding:22px 14px 30px}
+aside .brand{font-size:11px;letter-spacing:.14em;color:#8ba0cc;text-transform:uppercase}
+aside .ttl{font-size:15px;line-height:1.5;color:#fff;font-weight:600;margin:6px 0 14px}
+aside .ttl a{color:#fff}
+aside details>summary{display:none}
+aside nav a{display:block;padding:4px 9px;margin:1px 0;border-radius:7px;font-size:13px;
+            color:#c2cee8;line-height:1.5}
+aside nav a:hover{background:rgba(255,255,255,.09);color:#fff;text-decoration:none}
+aside nav a.lv3{padding-left:22px;font-size:12.4px;color:#a7b6d6}
+aside nav a.lv4{padding-left:34px;font-size:11.6px;color:#8fa2c6}
+aside nav a.active{background:rgba(103,143,255,.26);color:#fff;font-weight:600}
+aside .foot{margin-top:18px;padding-top:12px;border-top:1px solid rgba(255,255,255,.13);
+            font-size:11.5px;line-height:1.75;color:#8397c0}
+
+/* ── 正文卡片 ────────────────────────────────────────────── */
+main{padding:0 30px 110px;min-width:0}
+.topbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px;
+        align-items:center;justify-content:space-between;padding:9px 2px;margin-bottom:16px;
+        background:var(--bg);border-bottom:1px solid var(--line);
+        font-size:.84em;color:var(--ink3)}
+.badge{background:var(--accent-bg);color:var(--accent);border-radius:20px;
+       padding:1px 10px;font-size:.92em}
+article{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+        padding:38px 44px 56px;box-shadow:0 8px 26px rgba(22,32,58,.06)}
+
+h1{font-size:26px;line-height:1.45;margin:.1em 0 .6em;padding-bottom:.42em;
+   border-bottom:3px solid var(--accent)}
+h2{font-size:20px;line-height:1.5;margin:2.1em 0 .7em;padding-left:11px;
+   border-left:5px solid var(--accent);scroll-margin-top:64px}
+h3{font-size:16.5px;margin:1.7em 0 .55em;color:#1d2b52;scroll-margin-top:64px}
+h4{font-size:15px;margin:1.35em 0 .45em;color:var(--ink2);scroll-margin-top:64px}
+p{margin:.75em 0}
+strong{color:#0f1a35;font-weight:600}
+hr{border:none;border-top:1px dashed #cfd9ea;margin:2.4em 0}
+
+code{background:var(--code);color:var(--code-ink);padding:.12em .38em;border-radius:4px;
+     font-size:.88em;font-family:"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace}
+
+blockquote{margin:1.1em 0;padding:.72em 1.15em;background:var(--accent-bg);
+           border-left:5px solid var(--accent);border-radius:0 9px 9px 0;color:#2b3a5e}
+
+/* ── 表格：外层可横向滚动（构建期包裹），单元格正常换行 ───────── */
+.table-wrap{overflow-x:auto;margin:1.1em 0;border:1px solid var(--line);border-radius:9px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:.9em}
+th,td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);
+      padding:7px 11px;text-align:left;vertical-align:top;line-height:1.7}
+th{background:#f2f6ff;font-weight:600;color:#1d2b52;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+th:last-child,td:last-child{border-right:none}
+tbody tr:nth-child(even) td{background:#fafcff}
+tbody tr:hover td{background:#f1f6ff}
+
+/* ── 回到顶部 ────────────────────────────────────────────── */
+#toTop{position:fixed;right:20px;bottom:22px;width:42px;height:42px;border-radius:50%;
+       background:var(--accent);color:#fff;display:none;align-items:center;justify-content:center;
+       box-shadow:0 6px 18px rgba(59,91,219,.4);font-size:17px;cursor:pointer;
+       user-select:none;z-index:30}
+#toTop.on{display:flex}
+
+/* ── 窄屏（手机 / 平板）：单列 + 目录折起 ─────────────────── */
+@media (max-width:1080px){
+  .layout{grid-template-columns:1fr}
+  aside{position:static;max-height:none;padding:16px 14px}
+  aside details>summary{display:block;cursor:pointer;font-size:13px;color:#cbd6ee;
+                        padding:6px 9px;background:rgba(255,255,255,.08);
+                        border-radius:8px;list-style:none}
+  aside details>summary::-webkit-details-marker{display:none}
+  aside details[open]>summary{margin-bottom:6px}
+  aside nav{max-height:52vh;overflow-y:auto}
+  main{padding:0 12px 80px}
+  article{padding:20px 16px 34px;border-radius:12px}
+  h1{font-size:22px}
+  h2{font-size:18px}
+  h2,h3,h4{scroll-margin-top:58px}
+  table{min-width:520px;font-size:.86em}
+}
+
+/* ── 打印 ────────────────────────────────────────────────── */
+@media print{
+  body{background:#fff}
+  aside,.topbar,#toTop{display:none}
+  .layout{grid-template-columns:1fr;max-width:none}
+  main{padding:0}
+  article{border:none;box-shadow:none;padding:0}
+  h2,h3{page-break-after:avoid}
+  table,.table-wrap{page-break-inside:avoid}
+}
+"""
+
+# 页面交互（渐进增强）：窄屏默认折起目录、目录滚动高亮、回到顶部。
+# 侧栏目录 / 锚点 / 表格容器均在构建期写入 HTML，关掉 JS 仍可读。
+_PAGE_JS = """
+(function(){
+  var box = document.getElementById('toc-box');
+  if (box && window.innerWidth <= 1080) box.removeAttribute('open');
+
+  var links = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  var heads = links.map(function(a){
+    var h = a.getAttribute('href') || '';
+    return h.charAt(0) === '#' ? document.getElementById(decodeURIComponent(h.slice(1))) : null;
+  });
+  var tops = [];
+  function measure(){
+    tops = heads.map(function(el){
+      if (!el) return Infinity;
+      var r = el.getBoundingClientRect();
+      return r.top + (window.scrollY || window.pageYOffset || 0);
+    });
+  }
+  var top = document.getElementById('toTop');
+  function sync(){
+    if (heads.length) {
+      var y = (window.scrollY || window.pageYOffset || 0) + 120, cur = 0;
+      for (var i = 0; i < tops.length; i++) if (tops[i] <= y) cur = i;
+      for (var j = 0; j < links.length; j++) links[j].classList.toggle('active', j === cur);
+    }
+    if (top) top.classList.toggle('on', (window.scrollY || window.pageYOffset || 0) > 500);
+  }
+  if (top) top.addEventListener('click', function(){
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  window.addEventListener('scroll', sync);
+  window.addEventListener('resize', function(){ measure(); sync(); });
+  window.addEventListener('load', function(){ measure(); sync(); });
+  measure(); sync();
+  setTimeout(function(){ measure(); sync(); }, 400);
+})();
 """
 
 
 def _md_inline(text: str) -> str:
-    """行内 Markdown：`**粗体**`、`` `代码` ``、`[文字](链接)`。
+    """行内 Markdown：`**粗体**`、`*斜体*`、`` `代码` ``、`[文字](链接)`。
 
     先转义 HTML 特殊字符，再还原上述行内语法（链接/代码需保留真实字符）。
     """
@@ -367,15 +482,58 @@ def _md_inline(text: str) -> str:
     text = html.escape(text)
     # 粗体 **x**
     text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+    # 斜体 *x*（不误伤已转成 <strong> 的粗体）
+    text = re.sub(r"(?<!\*)\*(?!\*)([^*]+?)\*(?!\*)", r"<em>\1</em>", text)
     # 还原占位符
     text = re.sub(r"\x00(\d+)\x00", lambda m: tokens[int(m.group(1))], text)
     return text
 
 
-def md_to_html(md: str, title: str = "") -> str:
-    """将报告使用的 Markdown 子集转换为完整自包含 HTML 文档。"""
+# ---------------------------------------------------------------------------
+# 侧栏目录（与《报告生成统一规范》网页版报告同款：中文锚点 + 三级目录）
+# ---------------------------------------------------------------------------
+def _plain_heading(raw: str) -> str:
+    """标题去掉 Markdown 行内标记后的纯文本（用于锚点与目录标签）。"""
+    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", raw)
+    s = re.sub(r"[*_`~]", "", s)
+    return s.strip()
+
+
+def _heading_slug(text: str, level: int, used: set) -> str:
+    """生成锚点 `h<级别>-<标题去标点>`（保留中文；重名追加 -2/-3，保证唯一）。"""
+    v = re.sub(r"[^\w\s-]", "", text).strip().lower()
+    v = re.sub(r"[\s_-]+", "-", v).strip("-")
+    base = f"h{level}-{v}" if v else f"h{level}"
+    anchor = base
+    k = 2
+    while anchor in used:
+        anchor = f"{base}-{k}"
+        k += 1
+    used.add(anchor)
+    return anchor
+
+
+def _toc_html(toc: list) -> str:
+    """把 [(level, anchor, text)] 转成侧栏目录条目（h2 一级，h3/h4 缩进）。"""
+    items = []
+    for level, anchor, text in toc:
+        cls = {3: ' class="lv3"', 4: ' class="lv4"'}.get(level, "")
+        label = text if len(text) <= 44 else text[:44].rstrip() + "…"
+        items.append(f'<a href="#{anchor}"{cls}>{html.escape(label)}</a>')
+    return "\n        ".join(items) or '<a href="#top-anchor">正文</a>'
+
+
+def md_to_html(md: str, title: str = "", source: str = "") -> str:
+    """将报告使用的 Markdown 子集转换为完整自包含 HTML 文档。
+
+    版式对齐《报告生成统一规范》网页版：侧栏目录（h2/h3/h4，中文锚点）、
+    正文卡片、表格构建期 `.table-wrap` 包裹、回到顶部、打印样式；
+    零外部请求，单文件可离线查看。
+    """
     lines = md.split("\n")
     out = []
+    toc = []
+    used = set()
     i = 0
     n = len(lines)
     in_table = False
@@ -383,7 +541,7 @@ def md_to_html(md: str, title: str = "") -> str:
     def _close_table():
         nonlocal in_table
         if in_table:
-            out.append("</tbody></table>")
+            out.append("</tbody></table></div>")
             in_table = False
 
     while i < n:
@@ -393,7 +551,7 @@ def md_to_html(md: str, title: str = "") -> str:
         if line.strip().startswith("|") and i + 1 < n and re.match(r"^\s*\|?[\s:|-]+\|?\s*$", lines[i + 1]):
             _close_table()
             header_cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            out.append('<table><thead><tr>')
+            out.append('<div class="table-wrap"><table><thead><tr>')
             for c in header_cells:
                 out.append(f"<th>{_md_inline(c)}</th>")
             out.append("</tr></thead><tbody>")
@@ -416,11 +574,18 @@ def md_to_html(md: str, title: str = "") -> str:
             i += 1
             continue
 
-        # 标题
+        # 标题：h1 不进目录；h2/h3/h4 生成唯一中文锚点并收入侧栏目录
         m = re.match(r"^(#{1,4})\s+(.*)$", line)
         if m:
             level = len(m.group(1))
-            out.append(f"<h{level}>{_md_inline(m.group(2))}</h{level}>")
+            raw = m.group(2)
+            if level == 1:
+                out.append(f"<h1>{_md_inline(raw)}</h1>")
+            else:
+                plain = _plain_heading(raw)
+                anchor = _heading_slug(plain, level, used)
+                out.append(f'<h{level} id="{html.escape(anchor)}">{_md_inline(raw)}</h{level}>')
+                toc.append((level, anchor, plain))
             i += 1
             continue
 
@@ -452,22 +617,62 @@ def md_to_html(md: str, title: str = "") -> str:
     _close_table()
 
     body_html = "\n".join(out)
+    toc_html = _toc_html(toc)
+    n_toc = len(toc)
+
     page_title = title or "RNTS 报告"
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+    mt = re.search(r"\*\*生成时间\*\*:\s*([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2})", md)
+    md_time = mt.group(1) if mt else now_str
+
+    meta_lines = []
+    if source:
+        meta_lines.append(f"源文件 {html.escape(source)}")
+    meta_lines.append(f"md 更新 {md_time}")
+    meta_lines.append(f"HTML 生成 {now_str}")
+    meta_lines.append("图 0 张 · 公式 0 处")
+    meta_lines.append(f"目录 {n_toc} 条")
+    meta_lines.append("单文件自包含 · 离线可读")
+    meta_html = "<br>".join(meta_lines)
+
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<!-- BUILD style=st3 toc=1-4 tool={__version__} -->
 <title>{html.escape(page_title)}</title>
 <style>{_CSS}</style>
 </head>
 <body>
+<div class="layout">
+  <aside>
+    <div class="brand">RNTS &middot; 报告</div>
+    <div class="ttl"><a href="#top-anchor">{html.escape(page_title)}</a></div>
+    <details id="toc-box" open>
+      <summary>目录（{n_toc} 节）</summary>
+      <nav id="toc">
+        {toc_html}
+      </nav>
+    </details>
+    <div class="foot">{meta_html}</div>
+  </aside>
+  <main>
+    <div class="topbar"><span>RNTS v{__version__} — Research News Tracking System for Quantum Physics</span><span class="badge">生成于 {now_str}</span></div>
+    <article class="wrap" id="top-anchor">
 {body_html}
-<div class="foot">RNTS v{__version__} — Research News Tracking System for Quantum Physics</div>
+    </article>
+  </main>
+</div>
+<div id="toTop" title="回到顶部">&#8593;</div>
+<script>{_PAGE_JS}</script>
 </body>
 </html>"""
 
 
-def build_html_report(md: str, title: str) -> str:
+def build_html_report(md: str, title: str, source: str = "") -> str:
     """由 Markdown 报告生成 HTML 文档字符串。"""
-    return md_to_html(md, title=title)
+    return md_to_html(md, title=title, source=source)
