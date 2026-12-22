@@ -44,6 +44,7 @@ def _apply_current_match(raw_papers, config):
             config.keywords,
             config.highlight_authors_1,
             config.highlight_authors_2,
+            min_arxiv_authors=config.filters.min_arxiv_authors,
         )
         # 内存覆盖（不 commit），模板读取 keyword_list / author_group 即反映当前配置
         p.matched_keywords = json.dumps(c["matched_keywords"], ensure_ascii=False)
@@ -286,6 +287,7 @@ async def stats_page(request: Request, db: Session = Depends(get_db)):
             config.keywords,
             config.highlight_authors_1,
             config.highlight_authors_2,
+            min_arxiv_authors=config.filters.min_arxiv_authors,
         )
         for p in all_papers
     ]

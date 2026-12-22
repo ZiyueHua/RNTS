@@ -61,6 +61,14 @@ class CloudSyncConfig(BaseModel):
     formats: list[str] = ["html", "md"]
 
 
+class FilterConfig(BaseModel):
+    """命中筛选的附加约束（不影响全量入库，仅影响命中判定与展示）。"""
+
+    # 排除「未发表 arXiv 预印本（source=arxiv）」中作者数少于该值的条目；
+    # 0 表示不启用。高亮作者命中的论文不受此约束影响。
+    min_arxiv_authors: int = 0
+
+
 class AppConfig(BaseModel):
     rss_sources: list[RSSSource]
     keywords: list[str]
@@ -68,6 +76,7 @@ class AppConfig(BaseModel):
     highlight_authors_2: list[str]
     schedule: ScheduleConfig = ScheduleConfig()
     cloud_sync: CloudSyncConfig = CloudSyncConfig()
+    filters: FilterConfig = FilterConfig()
 
 
 _config_cache: Optional[AppConfig] = None

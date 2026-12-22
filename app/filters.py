@@ -150,22 +150,45 @@ def _is_author_match(
     return False
 
 
+def count_authors(authors_str: str) -> int:
+    """统计作者人数（与作者匹配同口径：按逗号/分号分隔，去掉 and 前缀）。"""
+    return len(_split_authors(authors_str or ""))
+
+
+def is_low_author_arxiv(paper: dict, min_authors: int) -> bool:
+    """是否为「作者数不足」的未发表 arXiv 预印本。
+
+    - 未发表：source 为 arxiv（arXiv 公告 / 时间窗抓取的都是预印本）；
+      Nature / PRL 等已发表期刊源不受该约束影响；
+    - min_authors <= 0 表示不启用该约束。
+    """
+    if not min_authors or min_authors <= 0:
+        return False
+    if (paper.get("source") or "").strip().lower() != "arxiv":
+        return False
+    return count_authors(paper.get("authors") or "") < min_authors
+
+
 def filter_paper(
     paper: dict,
     keywords: list[str],
     highlight_authors_1: list[str],
     highlight_authors_2: list[str],
+    min_arxiv_authors: int = 0,
 ) -> Optional[dict]:
     """对单篇论文执行关键词 + 作者匹配。
 
     命中任一条件即收录。返回带 matched_keywords/matched_authors/author_group
     字段的 paper 副本；未命中则返回 None。
+    min_arxiv_authors > 0 时，作者数少于该值的未发表 arXiv 预印本会被排除
+    （高亮作者命中的论文保留，不受该约束影响）。
 
     Args:
         paper: 论文字典（含 title/summary/authors 等字段）
         keywords: 关键词列表
         highlight_authors_1: 国际高亮作者列表
         highlight_authors_2: 国内高亮作者列表
+        min_arxiv_authors: arXiv 预印本最少作者数（0=不限制）
 
     Returns:
         命中则返回更新后的 paper dict，未命中返回 None
@@ -213,6 +236,11 @@ def filter_paper(
     if not matched_keywords and not matched_authors:
         return None  # 不收录
 
+    # —— 噪声约束：排除作者数不足的未发表 arXiv 预印本 ——
+    # 高亮作者命中的论文不受该约束影响（保留用户明确关注的作者）
+    if not matched_authors and is_low_author_arxiv(paper, min_arxiv_authors):
+        return None
+
     # 返回更新后的 paper（不修改原 dict）
     result = dict(paper)
     result["matched_keywords"] = matched_keywords
@@ -226,11 +254,15 @@ def filter_papers(
     keywords: list[str],
     highlight_authors_1: list[str],
     highlight_authors_2: list[str],
+    min_arxiv_authors: int = 0,
 ) -> list[dict]:
     """批量过滤论文。返回命中列表，按 date_added 降序排序。"""
     filtered = []
     for paper in papers:
-        result = filter_paper(paper, keywords, highlight_authors_1, highlight_authors_2)
+        result = filter_paper(
+            paper, keywords, highlight_authors_1, highlight_authors_2,
+            min_arxiv_authors=min_arxiv_authors,
+        )
         if result is not None:
             filtered.append(result)
 
@@ -245,6 +277,7 @@ def classify_paper(
     keywords: list[str],
     highlight_authors_1: list[str],
     highlight_authors_2: list[str],
+    min_arxiv_authors: int = 0,
 ) -> dict:
     """用【当前】配置判定单篇论文的命中情况。
 
@@ -256,7 +289,10 @@ def classify_paper(
     Args / Returns 同 filter_paper，额外返回：
         is_match: bool，是否命中任一关键词或高亮作者
     """
-    result = filter_paper(paper, keywords, highlight_authors_1, highlight_authors_2)
+    result = filter_paper(
+        paper, keywords, highlight_authors_1, highlight_authors_2,
+        min_arxiv_authors=min_arxiv_authors,
+    )
     if result is not None:
         result["is_match"] = True
         return result
@@ -275,9 +311,13 @@ def classify_papers(
     keywords: list[str],
     highlight_authors_1: list[str],
     highlight_authors_2: list[str],
+    min_arxiv_authors: int = 0,
 ) -> list[dict]:
     """批量判定。返回与输入等长的列表，每项是 classify_paper 的结果。"""
     return [
-        classify_paper(p, keywords, highlight_authors_1, highlight_authors_2)
+        classify_paper(
+            p, keywords, highlight_authors_1, highlight_authors_2,
+            min_arxiv_authors=min_arxiv_authors,
+        )
         for p in papers
     ]

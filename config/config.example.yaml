@@ -111,3 +111,7 @@ cloud_sync:
   formats:
   - html
   - md
+filters:
+  # 排除「未发表 arXiv 预印本（source=arxiv）」中作者数少于该值的条目（0=不启用）
+  # 高亮作者命中的论文不受此约束影响；不影响全量入库，改完保存即可 retroactive 生效
+  min_arxiv_authors: 0

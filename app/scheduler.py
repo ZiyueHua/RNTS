@@ -180,6 +180,7 @@ def run_daily_fetch() -> dict:
             config.keywords,
             config.highlight_authors_1,
             config.highlight_authors_2,
+            min_arxiv_authors=config.filters.min_arxiv_authors,
         )
         stats["papers_matched"] = sum(1 for c in classified if c["is_match"])
 
@@ -316,6 +317,7 @@ def run_arxiv_date_fetch(target_date: str) -> dict:
             config.keywords,
             config.highlight_authors_1,
             config.highlight_authors_2,
+            min_arxiv_authors=config.filters.min_arxiv_authors,
         )
         stats["papers_matched"] = sum(1 for c in classified if c["is_match"])
         stats["papers_new"] = _persist_papers(

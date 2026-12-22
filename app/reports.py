@@ -63,6 +63,7 @@ def _load_classified_in_window(db, cutoff):
         config.keywords,
         config.highlight_authors_1,
         config.highlight_authors_2,
+        min_arxiv_authors=config.filters.min_arxiv_authors,
     )
 
 
